@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { capturesThrough } from "./captures";
 import { DesktopWorkspace, type WorkspaceMode } from "./DesktopWorkspace";
 import { DesktopMoves } from "./DesktopMoves";
 import { DesktopRecorder, parseRecordedVariation, type RecordedVariationPosition } from "./DesktopRecorder";
@@ -694,6 +695,7 @@ export default function App() {
 
 
   const [fenHistory, setFenHistory] = useState<string[]>(() => [DEFAULT_POSITION]);
+  const [capturePrefix, setCapturePrefix] = useState("");
 
   const [step, setStep] = useState(0);
 
@@ -745,6 +747,20 @@ export default function App() {
     ? recorderPosition : null;
   const liveFen = variationSession?.currentFen ?? recorderPreview?.node.fenAfter ?? baseLiveFen;
   const variationActive = !!variationSession;
+  const capturedPieces = useMemo(() => {
+    if (isMobile) return "";
+    if (recorderPreview?.node.lineRef) {
+      const { node, rootFen } = recorderPreview;
+      const anchorStep = rootFen === fenHistory[step] ? step : step - 1;
+      const line = node.lineRef;
+      const branchHistory = [line.startFen, ...line.nodes.map(move => move.fenAfter)];
+      const prefix = capturesThrough(fenHistory, anchorStep, capturePrefix) + (line.capturesBefore ?? "");
+      return capturesThrough(branchHistory, (node.indexInLine ?? 0) + 1, prefix);
+    }
+    const captures = capturesThrough(fenHistory, step, capturePrefix);
+    const draftHistory = variationSession ? variationSessionRef.current?.fenList : undefined;
+    return draftHistory ? capturesThrough(draftHistory, draftHistory.length - 1, captures) : captures;
+  }, [isMobile, recorderPreview, fenHistory, step, capturePrefix, variationSession]);
 
 
 
@@ -2266,6 +2282,7 @@ export default function App() {
 
       const newHistory = [startFen, ...clonedMoves.map((mv) => mv.fen)];
 
+      setCapturePrefix("");
       setFenHistory(newHistory);
 
       setStep(Math.max(0, newHistory.length - 1));
@@ -2558,6 +2575,7 @@ export default function App() {
 
     const finalIndex = Math.max(0, fenList.length - 1);
 
+    setCapturePrefix(capturedPieces);
     setFenHistory(fenList);
     setCurrentLinePlies([]);
 
@@ -2621,6 +2639,7 @@ export default function App() {
 
     try {
 
+      setCapturePrefix(capturedPieces);
       setFenHistory(fenList);
       setCurrentLinePlies([]);
 
@@ -3727,6 +3746,7 @@ export default function App() {
 
     const startFen = new Chess().fen();
 
+    setCapturePrefix("");
     setFenHistory([startFen]);
     setCurrentLinePlies(treeMain?.nodes ?? []);
 
@@ -5329,6 +5349,7 @@ export default function App() {
     setTreeMain(game.main);
     setMainlinePlies(game.mainlineFlat);
     setCurrentLinePlies(game.mainlineFlat);
+    setCapturePrefix("");
     setFenHistory([game.main.startFen, ...game.main.nodes.map(node => node.fenAfter)]);
     setPlayedMoves([]);
     stepRef.current = 0;
@@ -5456,6 +5477,7 @@ export default function App() {
     const line = node.lineRef;
     const next = (node.indexInLine ?? 0) + 1;
     if (line.nodes !== currentLinePlies || fenHistory.length !== line.nodes.length + 1 || node.fenAfter !== fenHistory[next]) {
+      setCapturePrefix(line.capturesBefore ?? "");
       setFenHistory([line.startFen, ...line.nodes.map(move => move.fenAfter)]);
       setCurrentLinePlies(line.nodes);
       setPlayedMoves([]);
@@ -6725,6 +6747,7 @@ export default function App() {
       clearTrainingAutoMoveTimer();
       setTraining(false);
       setAutoplay(false);
+      setCapturePrefix("");
       setFenHistory([position.fen()]);
       setCurrentLinePlies([]);
       setPlayedMoves([]);
@@ -6852,6 +6875,7 @@ export default function App() {
       arrows: suggestions,
       boardOrientation: whiteOrientation ? "white" : "black",
     }} />}
+    capturedPieces={capturedPieces} whiteOrientation={whiteOrientation}
     suggestions={suggestions}
     evaluation={engineOn ? <EvalBar cp={topCp} mate={topMate}
       label={t("Valutazione Stockfish dal punto di vista del Bianco", "Stockfish evaluation from White’s perspective")} /> : null}

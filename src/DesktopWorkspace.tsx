@@ -1,3 +1,4 @@
+import { defaultPieces } from "react-chessboard";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { GameSummary } from "./pgn.worker";
 import "./desktop.css";
@@ -9,6 +10,8 @@ type Dialog = "import" | "games" | "settings" | "fen";
 type Props = {
   t: Translate;
   board: ReactNode;
+  capturedPieces: string;
+  whiteOrientation: boolean;
   evaluation: ReactNode;
   suggestions: { rank: number; san: string; color: string }[];
   preview: ReactNode;
@@ -46,6 +49,32 @@ type Props = {
 
 function searchText(value: string) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+const pieceNames = {
+  p: ["Pedone", "Pawn"],
+  n: ["Cavallo", "Knight"],
+  b: ["Alfiere", "Bishop"],
+  r: ["Torre", "Rook"],
+  q: ["Donna", "Queen"],
+} as const;
+
+function CapturedPieces({ by, captured, t }: { by: "white" | "black"; captured: string; t: Translate }) {
+  const capturedColor = by === "white" ? "b" : "w";
+  const symbols = by === "white" ? "pnbrq" : "PNBRQ";
+  const label = by === "white" ? t("Catturati dal Bianco", "Captured by White") : t("Catturati dal Nero", "Captured by Black");
+  return <ul className="pgn-captured-pieces" aria-label={label} data-captured-by={by}>
+    {Array.from(symbols).flatMap(symbol => {
+      const kind = symbol.toLowerCase() as keyof typeof pieceNames;
+      const [italian, english] = pieceNames[kind];
+      const name = t(italian, english);
+      const renderPiece = defaultPieces[capturedColor + symbol.toUpperCase()];
+      const count = captured.split(symbol).length - 1;
+      return Array.from({ length: count }, (_, index) => <li key={symbol + index} title={name}>
+        <span role="img" aria-label={name}>{renderPiece()}</span>
+      </li>);
+    })}
+  </ul>;
 }
 
 export function DesktopWorkspace(props: Props) {
@@ -141,6 +170,7 @@ export function DesktopWorkspace(props: Props) {
     </header>
     <main className="pgn-workspace" style={boardSize === null ? undefined : { "--board-size": `${boardSize}px` } as CSSProperties}>
       <section ref={boardColumn} className="pgn-board-column" aria-label={t("Scacchiera", "Chessboard")}>
+        <CapturedPieces by={props.whiteOrientation ? "black" : "white"} captured={props.capturedPieces} t={t} />
         <div className="pgn-board-stage">
           {props.evaluation && <div className="pgn-evaluation">{props.evaluation}</div>}
           <div className="pgn-board-frame">{props.board}</div>
@@ -170,6 +200,7 @@ export function DesktopWorkspace(props: Props) {
             onDoubleClick={() => setBoardSize(null)}
           />
         </div>
+        <CapturedPieces by={props.whiteOrientation ? "white" : "black"} captured={props.capturedPieces} t={t} />
         <div className="pgn-navigation">
           <div className="pgn-transport">
             <button type="button" title={first} aria-label={first} disabled={props.locked || props.step === 0} onClick={() => props.navigate(0)}>«</button>

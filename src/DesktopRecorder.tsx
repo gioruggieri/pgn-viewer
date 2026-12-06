@@ -3,7 +3,7 @@ import { DesktopMoves } from "./DesktopMoves";
 import { parseMovetextToTree, replaceMoveComment, sideFromFen, type PlayedMove, type PlyNode, type VariationState } from "./pgn";
 
 type StudyProps = Pick<ComponentProps<typeof DesktopMoves>, "t" | "onPreview" | "onHidePreview">;
-export type RecordedVariationPosition = { anchor: number; index: number; node: PlyNode };
+export type RecordedVariationPosition = { anchor: number; index: number; rootFen: string; node: PlyNode };
 type RawEditor = { anchor: number; index: number | null; value: string };
 type Props = StudyProps & {
   moves: PlayedMove[];
@@ -52,14 +52,14 @@ function RecordedBranch({ value, before, after, selection, onSelect, onSave, ...
   before: string;
   after: string;
   selection?: PlyNode;
-  onSelect: (node: PlyNode) => void;
+  onSelect: (node: PlyNode, rootFen: string) => void;
   onSave: (value: string) => void;
 }) {
   const { main, source } = useMemo(() => parseRecordedVariation(value, before, after), [value, before, after]);
   if (!main.nodes.length && !main.preVariations?.length) return <p className="pgn-comment">{value}</p>;
 
   return <>
-    <DesktopMoves {...study} line={main} activeId={selection?.id} onSelect={onSelect} />
+    <DesktopMoves {...study} line={main} activeId={selection?.id} onSelect={node => onSelect(node, main.startFen)} />
     {selection && <VariationComment key={selection.id} move={selection} t={study.t} save={comment => {
       const origin = source?.get(selection.id);
       if (origin) onSave(replaceMoveComment(value, origin, comment));
@@ -158,10 +158,10 @@ export function DesktopRecorder(props: Props) {
                       <button type="button" onClick={() => { selectMain(anchor); props.removeVariation(anchor, index); }}>{t("Rimuovi variante", "Remove variation")}</button>
                     </div>}
                     <RecordedBranch value={value} before={props.history[anchor - 1] ?? move.fen} after={move.fen}
-                      selection={selected} onSelect={node => {
+                      selection={selected} onSelect={(node, rootFen) => {
                         if (session) return;
                         selectMain(anchor);
-                        props.selectVariation({ anchor, index, node });
+                        props.selectVariation({ anchor, index, rootFen, node });
                       }}
                       onSave={next => props.saveVariation(anchor, index, next)}
                       t={t} onPreview={props.onPreview} onHidePreview={props.onHidePreview} />

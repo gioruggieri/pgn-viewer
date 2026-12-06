@@ -328,6 +328,7 @@ export type Line = {
   startFen: string;
   nodes: PlyNode[];
   preVariations?: Line[];
+  capturesBefore?: string;
 
 };
 
@@ -368,9 +369,11 @@ export function parseMovetextToTree(moveText: string, startFen?: string, capture
       return new Chess();
     }
   }
-  function parseLine(idx: number, startFenLocal: string): { line: Line; idx: number } {
+  function parseLine(idx: number, startFenLocal: string, capturesBefore = ""): { line: Line; idx: number } {
     const chess = mkChess(startFenLocal);
-    const line: Line = { lid: nextLineId(), startFen: startFenLocal, nodes: [], preVariations: [] };
+    const line: Line = { lid: nextLineId(), startFen: startFenLocal, nodes: [], preVariations: [], capturesBefore };
+    let captures = capturesBefore;
+    let capturesBeforeLastMove = capturesBefore;
     let pendingBefore: string[] = [];
     let lastWasMove = false;
     while (idx < tokens.length) {
@@ -401,7 +404,8 @@ export function parseMovetextToTree(moveText: string, startFen?: string, capture
           }
         }
         idx++;
-        const { line: varLine, idx: nextIdx } = parseLine(idx, anchorFen);
+        const branchCaptures = lastNode && anchorFen === lastNode.fenBefore ? capturesBeforeLastMove : captures;
+        const { line: varLine, idx: nextIdx } = parseLine(idx, anchorFen, branchCaptures);
         idx = nextIdx;
         if (line.nodes.length === 0) line.preVariations!.push(varLine);
         else {
@@ -447,6 +451,8 @@ export function parseMovetextToTree(moveText: string, startFen?: string, capture
           idx++;
           continue;
         }
+        capturesBeforeLastMove = captures;
+        if (mv.captured) captures += isWhite ? mv.captured : mv.captured.toUpperCase();
         const fenAfter = mv.after;
         const node: PlyNode = {
           id: nextId(),
